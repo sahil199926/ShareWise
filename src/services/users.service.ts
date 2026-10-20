@@ -35,6 +35,7 @@ export const createUser = async (groupId: string, user: MasterUserInput) => {
     p_name: user.name,
     p_email: user.email,
     p_role: user.type === 'SUPER ADMIN' ? 'admin' : 'member',
+    p_upi_id: user.upiId,
   })
   if (error || !data)
     throw new Error(explain(error?.message, 'Failed to add person'))
@@ -53,6 +54,7 @@ export const updateUser = async (
     p_age: user.age,
     p_score: user.score,
     p_role: user.type === 'SUPER ADMIN' ? 'admin' : 'member',
+    p_upi_id: user.upiId,
   })
   if (error || !data)
     throw new Error(explain(error?.message, 'Failed to update person'))

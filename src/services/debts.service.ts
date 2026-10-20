@@ -65,6 +65,16 @@ export const getDebt = async (groupId: string, id: string) => {
   return data ? mapDebtRow(data as DebtRow) : null
 }
 
+export const getDebtPayeeUpi = async (groupId: string, id: string) => {
+  const { data, error } = await supabase.rpc('get_debt_payee_upi', {
+    p_group_id: groupId,
+    p_id: id,
+  })
+  if (error)
+    throw new Error(explain(error.message, 'Failed to load receiver UPI ID'))
+  return typeof data === 'string' ? data : null
+}
+
 const readSavedDebt = async (groupId: string, id: string) => {
   const debt = await getDebt(groupId, id)
   if (!debt) throw new Error('This debt was not found.')

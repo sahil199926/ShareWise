@@ -145,15 +145,18 @@ const letter = ({
 </html>`
 }
 
-const createdMessages = (debt) => {
+const createdMessages = (debt, origin) => {
   const amount = rupee(debt.amount)
   const note = debt.note ? `Note: ${debt.note}` : ''
+  const paymentUrl = origin
+    ? `${origin}/pay-debt/${encodeURIComponent(debt.groupId)}/${encodeURIComponent(debt.id)}`
+    : ''
 
   return [
     {
       to: debt.debtorEmail,
       subject: `You will give ${debt.creditorName} ${amount}`,
-      text: `A new karja was added. You will give ${debt.creditorName} ${amount}.${note ? ` ${note}` : ''}`,
+      text: `A new karja was added. You will give ${debt.creditorName} ${amount}.${note ? ` ${note}` : ''}${paymentUrl ? `\n\nPay or report a payment: ${paymentUrl}` : ''}`,
       html: letter({
         preheader: `You will give ${debt.creditorName} ${amount}.`,
         eyebrow: 'New karja',
@@ -162,7 +165,10 @@ const createdMessages = (debt) => {
         tone: 'give',
         line: `${debt.debtorName} will give ${debt.creditorName}`,
         note: debt.note,
-        footnote: 'Ask to close it in Karja Tracker once you have paid.',
+        action: paymentUrl
+          ? { href: paymentUrl, label: 'Pay or report payment' }
+          : undefined,
+        footnote: 'After paying, ask the receiver to confirm it in Karja Tracker.',
       }),
     },
     {
@@ -278,7 +284,7 @@ const uniqueMessages = (messages) => {
 }
 
 export const previewNotifyHtml = (kind, debt, origin = '') => {
-  if (kind === 'debt_created') return createdMessages(debt)
+  if (kind === 'debt_created') return createdMessages(debt, origin)
   if (kind === 'debt_closed') return closedMessages(debt)
   return paymentMessages(debt, origin)
 }

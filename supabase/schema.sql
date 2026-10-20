@@ -101,6 +101,7 @@ create table if not exists public.app_users (
     check (type in ('SUPER ADMIN', 'User')),
   age integer,
   score numeric,
+  upi_id text,
   created_at timestamptz not null default now()
 );
 
@@ -123,6 +124,12 @@ revoke all on table public.sheet_person_aliases from public, anon, authenticated
 
 alter table public.app_users add column if not exists google_sub text;
 alter table public.app_users add column if not exists avatar_url text;
+alter table public.app_users add column if not exists upi_id text;
+alter table public.app_users drop constraint if exists app_users_upi_id_format;
+alter table public.app_users add constraint app_users_upi_id_format check (
+  upi_id is null
+  or upi_id ~ '^[a-z0-9][a-z0-9._-]{1,255}@[a-z0-9][a-z0-9.-]{1,63}$'
+);
 
 create unique index if not exists app_users_google_sub_idx
   on public.app_users (google_sub)
@@ -472,6 +479,7 @@ as $$
     'type', person.type,
     'age', person.age,
     'score', person.score,
+    'upiId', person.upi_id,
     'avatarUrl', person.avatar_url
   );
 $$;

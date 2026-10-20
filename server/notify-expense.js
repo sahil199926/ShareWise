@@ -49,6 +49,7 @@ const readDebt = (value) => {
   if (!value || typeof value !== 'object') return null
   const debt = {
     id: String(value.id ?? '').trim(),
+    groupId: String(value.groupId ?? '').trim(),
     debtorName: String(value.debtorName ?? '').trim(),
     debtorEmail: String(value.debtorEmail ?? '')
       .trim()
@@ -57,7 +58,8 @@ const readDebt = (value) => {
     amount: Number(value.amount),
   }
   if (
-    !debt.id ||
+    !/^[0-9a-f-]{36}$/i.test(debt.id) ||
+    !/^[0-9a-f-]{36}$/i.test(debt.groupId) ||
     !debt.debtorName ||
     !isEmail(debt.debtorEmail) ||
     !debt.creditorName ||
@@ -75,13 +77,16 @@ const buildMessage = (expense, debtor, origin) => {
     .map((debt) => `${debt.creditorName}: ${rupee(debt.amount)}`)
     .join('\n')
   const rows = debtor.debts
-    .map(
-      (debt) => `
+    .map((debt) => {
+      const paymentUrl = origin
+        ? `${origin}/pay-debt/${encodeURIComponent(debt.groupId)}/${encodeURIComponent(debt.id)}`
+        : ''
+      return `
         <tr>
-          <td style="padding:10px 0;color:#166534;font-size:14px;">Give ${escapeHtml(debt.creditorName)}</td>
+          <td style="padding:10px 0;color:#166534;font-size:14px;">Give ${escapeHtml(debt.creditorName)}${paymentUrl ? `<br><a href="${escapeHtml(paymentUrl)}" style="color:#15803d;font-size:13px;">Pay or report payment</a>` : ''}</td>
           <td align="right" style="padding:10px 0;color:#14532d;font-size:14px;font-weight:700;">${escapeHtml(rupee(debt.amount))}</td>
-        </tr>`,
-    )
+        </tr>`
+    })
     .join('')
   const action = origin
     ? `<a href="${escapeHtml(`${origin}/debt-overview`)}" style="display:inline-block;margin-top:22px;background:#16a34a;color:white;text-decoration:none;border-radius:999px;padding:12px 20px;font-weight:700;">View my debts</a>`
@@ -90,7 +95,7 @@ const buildMessage = (expense, debtor, origin) => {
   return {
     to: debtor.email,
     subject: `${expense.note}: you owe ${rupee(total)}`,
-    text: `${expense.note} (${expense.expenseDate})\n\nYou owe:\n${details}\n\nTotal: ${rupee(total)}`,
+    text: `${expense.note} (${expense.expenseDate})\n\nYou owe:\n${details}\n\nTotal: ${rupee(total)}${origin ? `\n\nPay or report each payment:\n${debtor.debts.map((debt) => `${debt.creditorName}: ${origin}/pay-debt/${encodeURIComponent(debt.groupId)}/${encodeURIComponent(debt.id)}`).join('\n')}` : ''}`,
     html: `<!doctype html>
       <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
       <body style="margin:0;background:#f7fcf9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#14532d;">

@@ -17,6 +17,7 @@ const toUser = (value: unknown): Omit<User, 'subscription'> => {
     role: user.role ?? null,
     age: user.age ?? null,
     score: user.score ?? null,
+    upiId: user.upiId ?? null,
     avatarUrl: user.avatarUrl ?? null,
     planChoiceCompleted: user.planChoiceCompleted ?? false,
   }
@@ -45,6 +46,7 @@ export const updateProfile = async (
   const { data, error } = await supabase.rpc('update_my_profile', {
     p_name: profile.name,
     p_age: profile.age,
+    p_upi_id: profile.upiId,
   })
 
   if (error || !data) {

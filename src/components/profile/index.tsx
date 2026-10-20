@@ -9,6 +9,7 @@ import type { User } from '../../types/auth'
 import type { ProfileUpdateInput } from '../../types/profile'
 import { subscriptionHistoryLabel } from '../../constants/subscription-plans'
 import PlanChooser from '../plan-chooser'
+import { isValidUpiId, normalizeUpiId } from '../../lib/upi'
 
 const formatReadOnly = (value: string | number | null | undefined) => {
   if (value === null || value === undefined || value === '') {
@@ -64,6 +65,7 @@ const SubscriptionLimit = ({
 const toFormState = (user: User): ProfileUpdateInput => ({
   name: user.name,
   age: user.age,
+  upiId: user.upiId ?? '',
 })
 
 type ProfileFieldProps = {
@@ -91,7 +93,7 @@ const Profile = () => {
   const navigate = useNavigate()
   const [profile, setProfile] = useState<User | null>(user)
   const [form, setForm] = useState<ProfileUpdateInput>(
-    user ? toFormState(user) : { name: '', age: null },
+    user ? toFormState(user) : { name: '', age: null, upiId: '' },
   )
   const [isEditing, setIsEditing] = useState(false)
   const isLoading = false
@@ -141,12 +143,20 @@ const Profile = () => {
 
     if (!user?.email) return
 
+    if (!isValidUpiId(form.upiId)) {
+      setError('Enter a valid UPI ID, such as name@bank.')
+      return
+    }
+
     setIsSaving(true)
     setError('')
     setSuccess('')
 
     try {
-      const updated = await updateProfile(user, form)
+      const updated = await updateProfile(user, {
+        ...form,
+        upiId: normalizeUpiId(form.upiId),
+      })
       const nextUser = {
         ...updated,
         avatarUrl: updated.avatarUrl || user.avatarUrl,
@@ -309,6 +319,28 @@ const Profile = () => {
                 </div>
 
                 <div>
+                  <label htmlFor="profile-upi-id" className="field-label">
+                    UPI ID{' '}
+                    <span className="font-normal normal-case">(optional)</span>
+                  </label>
+                  <input
+                    id="profile-upi-id"
+                    type="text"
+                    value={form.upiId}
+                    onChange={(e) => handleChange('upiId', e.target.value)}
+                    placeholder="name@bank"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    disabled={isSaving}
+                    className="input-field"
+                  />
+                  <p className="mt-1 text-xs text-low">
+                    Add the UPI ID people should use when paying you.
+                  </p>
+                </div>
+
+                <div>
                   <label className="field-label">Score</label>
                   <p className="input-readonly font-semibold text-high">
                     {formatReadOnly(displayUser.score)}
@@ -343,6 +375,7 @@ const Profile = () => {
                 <ProfileField label="Type" value={displayUser.type} />
                 <ProfileField label="Age" value={displayUser.age} />
                 <ProfileField label="Score" value={displayUser.score} />
+                <ProfileField label="UPI ID" value={displayUser.upiId} />
               </div>
             )}
           </div>

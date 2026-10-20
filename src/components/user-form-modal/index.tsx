@@ -5,6 +5,7 @@ import {
   USER_TYPES,
 } from '../../constants/user-types'
 import type { MasterUser, MasterUserInput } from '../../types/master-user'
+import { isValidUpiId, normalizeUpiId } from '../../lib/upi'
 import Modal from '../modal'
 import SelectField from '../select-field'
 
@@ -23,6 +24,7 @@ const emptyForm: MasterUserInput = {
   type: DEFAULT_USER_TYPE,
   age: null,
   score: null,
+  upiId: '',
 }
 
 const getDefaultForm = (
@@ -36,6 +38,7 @@ const getDefaultForm = (
       type: initialData.type || DEFAULT_USER_TYPE,
       age: initialData.age,
       score: initialData.score,
+      upiId: initialData.upiId ?? '',
     }
   }
 
@@ -83,8 +86,13 @@ const UserFormModal = ({
       return
     }
 
+    if (!isValidUpiId(form.upiId)) {
+      setError('Enter a valid UPI ID, such as name@bank.')
+      return
+    }
+
     try {
-      await onSubmit(form)
+      await onSubmit({ ...form, upiId: normalizeUpiId(form.upiId) })
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save user')
@@ -141,6 +149,27 @@ const UserFormModal = ({
                 className="input-field"
               />
             )}
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="user-upi-id" className="field-label">
+              UPI ID <span className="font-normal normal-case">(optional)</span>
+            </label>
+            <input
+              id="user-upi-id"
+              type="text"
+              value={form.upiId}
+              onChange={(e) => handleChange('upiId', e.target.value)}
+              placeholder="name@bank"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={isSubmitting}
+              className="input-field"
+            />
+            <p className="mt-1 text-xs text-low">
+              Used to identify this person for UPI payments.
+            </p>
           </div>
 
           <div>

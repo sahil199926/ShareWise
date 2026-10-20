@@ -10,6 +10,7 @@ export type MasterUser = {
   status?: 'active' | 'invited'
   age: number | null
   score: number | null
+  upiId: string | null
   avatarUrl?: string | null
   subscription?: SubscriptionEntitlements
 }
@@ -20,4 +21,5 @@ export type MasterUserInput = {
   type: string
   age: number | null
   score: number | null
+  upiId: string
 }

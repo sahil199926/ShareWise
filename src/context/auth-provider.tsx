@@ -108,6 +108,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       email: nextUser.email,
       age: nextUser.age,
       score: nextUser.score,
+      upiId: nextUser.upiId,
       avatarUrl: nextUser.avatarUrl,
       planChoiceCompleted: nextUser.planChoiceCompleted,
       subscription: nextUser.subscription,

@@ -30,6 +30,7 @@ export type User = {
   role: GroupRole | null
   age: number | null
   score: number | null
+  upiId: string | null
   avatarUrl?: string | null
   planChoiceCompleted: boolean
   subscription: SubscriptionEntitlements

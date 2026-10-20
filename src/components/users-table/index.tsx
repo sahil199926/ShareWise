@@ -80,6 +80,14 @@ const UsersTable = ({
         header: 'EMAIL',
         cell: (info) => <span className="text-medium">{info.getValue()}</span>,
       }),
+      columnHelper.accessor('upiId', {
+        header: 'UPI ID',
+        cell: (info) => (
+          <span className="break-all text-medium">
+            {formatCell(info.getValue())}
+          </span>
+        ),
+      }),
       columnHelper.accessor('type', {
         header: 'TYPE',
         cell: (info) => {
@@ -136,6 +144,9 @@ const UsersTable = ({
                 <p className="font-medium text-high">{person.name}</p>
                 <p className="mt-1 text-sm break-all text-medium">
                   {person.email}
+                </p>
+                <p className="mt-1 text-sm break-all text-low">
+                  UPI: {formatCell(person.upiId)}
                 </p>
               </div>
               <span className={getUserTypeBadgeClass(person.type)}>
