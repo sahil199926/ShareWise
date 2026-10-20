@@ -70,8 +70,17 @@ export const getDebtPayeeUpi = async (groupId: string, id: string) => {
     p_group_id: groupId,
     p_id: id,
   })
-  if (error)
-    throw new Error(explain(error.message, 'Failed to load receiver UPI ID'))
+  if (error) {
+    if (
+      error.code === 'PGRST202' ||
+      error.message.includes('get_debt_payee_upi')
+    ) {
+      throw new Error(
+        'Payment setup is incomplete. The receiver UPI lookup is not installed yet.',
+      )
+    }
+    throw new Error(error.message || 'Failed to load receiver UPI ID')
+  }
   return typeof data === 'string' ? data : null
 }
 
