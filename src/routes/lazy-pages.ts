@@ -9,6 +9,7 @@ export const PublicDebtsPage = lazy(() => import('../components/public-debts'))
 export const ConfirmPaymentPage = lazy(
   () => import('../components/confirm-payment'),
 )
+export const PayDebtPage = lazy(() => import('../components/pay-debt'))
 export const LeaderboardPage = lazy(() => import('../components/leaderboard'))
 export const LeaderboardPersonPage = lazy(
   () => import('../components/leaderboard-person'),

@@ -25,7 +25,8 @@ export const buildUpiPaymentUrl = (
   debtId: string,
 ) => {
   const upiId = normalizeUpiId(payeeUpiId)
-  if (!upiId || !isValidUpiId(upiId)) throw new Error('Receiver UPI ID is invalid')
+  if (!upiId || !isValidUpiId(upiId))
+    throw new Error('Receiver UPI ID is invalid')
   if (!Number.isFinite(amount) || amount <= 0)
     throw new Error('Payment amount is invalid')
 

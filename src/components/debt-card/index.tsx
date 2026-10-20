@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { DEBT_STATUS, type Debt } from '../../types/debt'
 import { formatDebtDate, formatRupee } from '../../lib/debt-utils'
 import {
@@ -143,14 +144,22 @@ const DebtCard = ({
       {canRequestClose || canCreditorClose || canPutBack || isAdmin ? (
         <div className="mt-auto flex flex-wrap gap-2 pt-4">
           {canRequestClose ? (
-            <button
-              type="button"
-              onClick={() => onRequestClose?.(debt)}
-              disabled={actionLoading}
-              className="btn-secondary text-xs"
-            >
-              I paid — please close
-            </button>
+            <>
+              <Link
+                to={`/pay-debt/${debt.groupId}/${debt.id}`}
+                className="btn-primary text-xs"
+              >
+                Pay now
+              </Link>
+              <button
+                type="button"
+                onClick={() => onRequestClose?.(debt)}
+                disabled={actionLoading}
+                className="btn-secondary text-xs"
+              >
+                I paid — please close
+              </button>
+            </>
           ) : null}
 
           {canCreditorClose ? (

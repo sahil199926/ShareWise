@@ -1,0 +1,282 @@
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import Logo from '../logo'
+import { useAuth } from '../../hooks/use-auth'
+import { formatRupee } from '../../lib/debt-utils'
+import { isDebtDebtor } from '../../lib/debt-permissions'
+import { buildUpiPaymentUrl, isValidUpiId, type UpiApp } from '../../lib/upi'
+import {
+  getDebt,
+  getDebtPayeeUpi,
+  requestDebtClose,
+} from '../../services/debts.service'
+import { notifyDebtMail } from '../../services/mail.service'
+import { DEBT_STATUS, type Debt } from '../../types/debt'
+
+const platform = () => {
+  if (/Android/i.test(navigator.userAgent)) return 'android'
+  if (/iPad|iPhone|iPod/i.test(navigator.userAgent)) return 'ios'
+  return null
+}
+
+const PayDebt = () => {
+  const { groupId = '', id = '' } = useParams()
+  const { user } = useAuth()
+  const [debt, setDebt] = useState<Debt | null>(null)
+  const [payeeUpi, setPayeeUpi] = useState<string | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isRequesting, setIsRequesting] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [showApps, setShowApps] = useState(false)
+  const device = platform()
+
+  useEffect(() => {
+    let cancelled = false
+    getDebt(groupId, id)
+      .then(async (nextDebt) => {
+        if (cancelled) return
+        setDebt(nextDebt)
+        if (
+          nextDebt?.status === DEBT_STATUS.OPEN &&
+          user?.email &&
+          isDebtDebtor(nextDebt, user.email)
+        ) {
+          const upi = await getDebtPayeeUpi(groupId, id)
+          if (!cancelled) setPayeeUpi(upi)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          setError(
+            err instanceof Error ? err.message : 'Could not load this payment',
+          )
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [groupId, id, user?.email])
+
+  const isPayer = Boolean(debt && user?.email && isDebtDebtor(debt, user.email))
+  const validUpi = Boolean(payeeUpi && isValidUpiId(payeeUpi))
+
+  const reportPaid = async () => {
+    if (!debt || !isPayer || debt.status !== DEBT_STATUS.OPEN) return
+    setIsRequesting(true)
+    setError('')
+    setNotice('')
+    try {
+      const updated = await requestDebtClose(groupId, debt.id)
+      setDebt(updated)
+      const mail = await notifyDebtMail('payment_requested', updated)
+      setNotice(
+        mail.sent
+          ? `${updated.creditorName} was emailed to confirm the payment.`
+          : `Your request was saved. ${mail.message}`,
+      )
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Could not send the request',
+      )
+    } finally {
+      setIsRequesting(false)
+    }
+  }
+
+  const openUpiApp = (app: UpiApp) => {
+    if (!debt || !payeeUpi || !device) return
+    try {
+      const url = buildUpiPaymentUrl(
+        app,
+        device,
+        payeeUpi,
+        debt.creditorName,
+        debt.amount,
+        debt.id,
+      )
+      setNotice(
+        'Complete the payment in your UPI app, then return here and tap “Yes, I have paid”.',
+      )
+      window.location.href = url
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : 'Could not open the UPI app',
+      )
+    }
+  }
+
+  return (
+    <div className="page-shell">
+      <header className="border-b border-white/50 bg-white/45 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <Logo size="md" />
+          <Link to="/debt-overview" className="btn-secondary">
+            Your debts
+          </Link>
+        </div>
+      </header>
+      <main className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+        <section className="glass-card p-6 sm:p-8">
+          <p className="section-label">Your payment</p>
+          {isLoading ? (
+            <p className="mt-4 text-sm text-low">Loading this karja...</p>
+          ) : null}
+          {error ? (
+            <p className="alert-error mt-4" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {notice ? (
+            <p
+              className="mt-4 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"
+              role="status"
+            >
+              {notice}
+            </p>
+          ) : null}
+          {!isLoading && !debt && !error ? (
+            <p className="mt-4 text-sm text-medium">
+              This payment link is not valid or is no longer available.
+            </p>
+          ) : null}
+          {debt && !isPayer ? (
+            <>
+              <h1 className="mt-3 text-2xl font-semibold text-high">
+                Only {debt.debtorName} can pay this karja
+              </h1>
+              <p className="mt-3 text-sm text-medium">
+                Sign in as the person who owes this payment.
+              </p>
+            </>
+          ) : null}
+          {debt && isPayer ? (
+            <>
+              <h1 className="mt-3 text-2xl font-semibold text-high">
+                Pay {debt.creditorName}
+              </h1>
+              <p className="mt-3 text-4xl font-bold text-[#b91c1c]">
+                {formatRupee(debt.amount)}
+              </p>
+              {debt.note ? (
+                <p className="mt-3 text-sm text-medium">{debt.note}</p>
+              ) : null}
+              {debt.status === DEBT_STATUS.CLOSED ? (
+                <p className="mt-6 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
+                  This payment has been confirmed and closed.
+                </p>
+              ) : debt.status === DEBT_STATUS.CLOSE_REQUESTED ? (
+                <p className="mt-6 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
+                  Waiting for {debt.creditorName} to confirm your payment.
+                </p>
+              ) : (
+                <>
+                  <div className="mt-7 rounded-2xl border border-emerald-100 bg-white/70 p-5">
+                    <h2 className="text-lg font-semibold text-high">Pay now</h2>
+                    {validUpi ? (
+                      <>
+                        <p className="mt-2 text-sm text-medium">
+                          Send {formatRupee(debt.amount)} to {debt.creditorName}{' '}
+                          at{' '}
+                          <span className="font-semibold break-all">
+                            {payeeUpi}
+                          </span>
+                          .
+                        </p>
+                        {device ? (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-primary mt-4"
+                              onClick={() => setShowApps((current) => !current)}
+                              aria-expanded={showApps}
+                            >
+                              Choose a UPI app
+                            </button>
+                            {showApps ? (
+                              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() => openUpiApp('any')}
+                                >
+                                  Any UPI app
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary"
+                                  onClick={() => openUpiApp('google-pay')}
+                                >
+                                  Google Pay
+                                </button>
+                                {device === 'android' ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      className="btn-secondary"
+                                      onClick={() => openUpiApp('phonepe')}
+                                    >
+                                      PhonePe
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-secondary"
+                                      onClick={() => openUpiApp('paytm')}
+                                    >
+                                      Paytm
+                                    </button>
+                                  </>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </>
+                        ) : (
+                          <p className="mt-3 text-sm text-medium">
+                            Open this page on your phone to launch a UPI app.
+                            You can also enter the UPI ID and amount above
+                            manually.
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="mt-2 text-sm text-medium">
+                        {error
+                          ? 'UPI details could not be loaded. Please try again later or pay another way.'
+                          : `${debt.creditorName} has not added a UPI ID yet. Ask them to add one in their profile, or pay them another way.`}
+                      </p>
+                    )}
+                    <p className="mt-4 text-xs text-low">
+                      Opening a UPI app does not confirm payment here. Check the
+                      receiver, amount and UPI ID in the app before paying.
+                    </p>
+                  </div>
+                  <div className="mt-6 border-t border-emerald-100 pt-6">
+                    <h2 className="text-lg font-semibold text-high">
+                      Already paid?
+                    </h2>
+                    <p className="mt-2 text-sm text-medium">
+                      Ask {debt.creditorName} to confirm they received the
+                      money.
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-secondary mt-4"
+                      disabled={isRequesting}
+                      onClick={() => void reportPaid()}
+                    >
+                      {isRequesting ? 'Sending request…' : 'Yes, I have paid'}
+                    </button>
+                  </div>
+                </>
+              )}
+            </>
+          ) : null}
+        </section>
+      </main>
+    </div>
+  )
+}
+
+export default PayDebt

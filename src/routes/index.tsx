@@ -13,6 +13,7 @@ import {
   MasterPage,
   ProfilePage,
   PlansPage,
+  PayDebtPage,
   PublicDebtsPage,
 } from './lazy-pages'
 
@@ -27,6 +28,16 @@ export const routes: RouteObject[] = [
       <ProtectedRoute>
         <LazyRoute>
           <ConfirmPaymentPage />
+        </LazyRoute>
+      </ProtectedRoute>
+    ),
+  },
+  {
+    path: '/pay-debt/:groupId/:id',
+    element: (
+      <ProtectedRoute>
+        <LazyRoute>
+          <PayDebtPage />
         </LazyRoute>
       </ProtectedRoute>
     ),
