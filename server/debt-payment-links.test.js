@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { previewNotifyHtml } from './notify.js'
 import { handleNotifyExpenseRequest } from './notify-expense.js'
-import { buildUpiPaymentUrl } from '../src/lib/upi.ts'
+import { buildUpiPaymentRequest, buildUpiPaymentUrl } from '../src/lib/upi.ts'
 
 const debt = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -26,6 +26,9 @@ test('new-debt mail links the payer to the payment page', () => {
   assert.equal(payer.to, debt.debtorEmail)
   assert.match(payer.text, new RegExp(paymentUrl))
   assert.ok(payer.html.includes(`href="${paymentUrl}"`))
+  assert.ok(payer.html.includes('Pay or make payment done'))
+  assert.ok(!payer.html.includes('Or open this link:'))
+  assert.equal(payer.html.split(paymentUrl).length - 1, 1)
   assert.equal(receiver.to, debt.creditorEmail)
   assert.ok(!receiver.html.includes(paymentUrl))
 })
@@ -53,6 +56,7 @@ test('new-expense mail links each debt to its own payment page', async () => {
     assert.equal(result.status, 200)
     assert.equal(requests.length, 1)
     assert.ok(requests[0].html.includes(`href="${paymentUrl}"`))
+    assert.ok(requests[0].html.includes('Pay or make payment done'))
     assert.ok(requests[0].text.includes(paymentUrl))
   } finally {
     globalThis.fetch = previousFetch
@@ -60,6 +64,18 @@ test('new-expense mail links each debt to its own payment page', async () => {
 })
 
 test('UPI link carries receiver, name and exact amount', () => {
+  const qrRequest = buildUpiPaymentRequest(
+    ' Receiver@YBL ',
+    'Receiver Name',
+    900,
+    debt.id,
+  )
+  assert.match(qrRequest, /^upi:\/\/pay\?/)
+  const qrParams = new URLSearchParams(qrRequest.split('?')[1])
+  assert.equal(qrParams.get('pa'), 'receiver@ybl')
+  assert.equal(qrParams.get('pn'), 'Receiver Name')
+  assert.equal(qrParams.get('am'), '900.00')
+  assert.equal(qrParams.get('cu'), 'INR')
   const link = buildUpiPaymentUrl(
     'phonepe',
     'android',
@@ -83,4 +99,14 @@ test('UPI link carries receiver, name and exact amount', () => {
     buildUpiPaymentUrl('google-pay', 'ios', 'aa@upi', 'A', 1, debt.id),
     /^gpay:\/\/upi\/pay\?/,
   )
+  const iosPhonePe = buildUpiPaymentUrl(
+    'phonepe',
+    'ios',
+    'aa@upi',
+    'A',
+    1,
+    debt.id,
+  )
+  assert.match(iosPhonePe, /^ppe:\/\/pay\?/)
+  assert.equal(new URLSearchParams(iosPhonePe.split('?')[1]).get('am'), '1.00')
 })

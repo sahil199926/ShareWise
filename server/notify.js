@@ -88,8 +88,7 @@ const letter = ({
   const button = action
     ? `<tr><td align="left" style="padding:20px 32px 8px;">
         <a href="${escapeHtml(action.href)}" style="display:inline-block;background:#16a34a;color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;font-weight:600;line-height:20px;text-decoration:none;border-radius:999px;padding:12px 22px;">${escapeHtml(action.label)}</a>
-      </td></tr>
-      <tr><td style="padding:0 32px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;line-height:18px;color:#4d7c5f;">Or open this link:<br><a href="${escapeHtml(action.href)}" style="color:#15803d;word-break:break-all;">${escapeHtml(action.href)}</a></td></tr>`
+      </td></tr>`
     : ''
   const foot = footnote
     ? `<tr><td style="padding:8px 32px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;line-height:20px;color:#4d7c5f;">${escapeHtml(footnote)}</td></tr>`
@@ -156,7 +155,7 @@ const createdMessages = (debt, origin) => {
     {
       to: debt.debtorEmail,
       subject: `You will give ${debt.creditorName} ${amount}`,
-      text: `A new karja was added. You will give ${debt.creditorName} ${amount}.${note ? ` ${note}` : ''}${paymentUrl ? `\n\nPay or report a payment: ${paymentUrl}` : ''}`,
+      text: `A new karja was added. You will give ${debt.creditorName} ${amount}.${note ? ` ${note}` : ''}${paymentUrl ? `\n\nPay or make payment done: ${paymentUrl}` : ''}`,
       html: letter({
         preheader: `You will give ${debt.creditorName} ${amount}.`,
         eyebrow: 'New karja',
@@ -166,9 +165,10 @@ const createdMessages = (debt, origin) => {
         line: `${debt.debtorName} will give ${debt.creditorName}`,
         note: debt.note,
         action: paymentUrl
-          ? { href: paymentUrl, label: 'Pay or report payment' }
+          ? { href: paymentUrl, label: 'Pay or make payment done' }
           : undefined,
-        footnote: 'After paying, ask the receiver to confirm it in Karja Tracker.',
+        footnote:
+          'After paying, ask the receiver to confirm it in Karja Tracker.',
       }),
     },
     {

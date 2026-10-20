@@ -16,9 +16,7 @@ const androidPackages: Record<Exclude<UpiApp, 'any'>, string> = {
   paytm: 'net.one97.paytm',
 }
 
-export const buildUpiPaymentUrl = (
-  app: UpiApp,
-  platform: 'android' | 'ios',
+export const buildUpiPaymentRequest = (
   payeeUpiId: string,
   payeeName: string,
   amount: number,
@@ -38,11 +36,28 @@ export const buildUpiPaymentUrl = (
     tn: `Karja Tracker ${debtId.slice(0, 8)}`,
   }).toString()
 
+  return `upi://pay?${params}`
+}
+
+export const buildUpiPaymentUrl = (
+  app: UpiApp,
+  platform: 'android' | 'ios',
+  payeeUpiId: string,
+  payeeName: string,
+  amount: number,
+  debtId: string,
+) => {
+  const request = buildUpiPaymentRequest(payeeUpiId, payeeName, amount, debtId)
+  const params = request.slice('upi://pay?'.length)
+
   if (platform === 'android' && app !== 'any') {
     return `intent://pay?${params}#Intent;scheme=upi;package=${androidPackages[app]};end`
   }
   if (platform === 'ios' && app === 'google-pay') {
     return `gpay://upi/pay?${params}`
   }
-  return `upi://pay?${params}`
+  if (platform === 'ios' && app === 'phonepe') {
+    return `ppe://pay?${params}`
+  }
+  return request
 }

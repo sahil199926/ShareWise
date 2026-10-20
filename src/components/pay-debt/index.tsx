@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
 import Logo from '../logo'
 import { useAuth } from '../../hooks/use-auth'
 import { formatRupee } from '../../lib/debt-utils'
 import { isDebtDebtor } from '../../lib/debt-permissions'
-import { buildUpiPaymentUrl, isValidUpiId, type UpiApp } from '../../lib/upi'
+import {
+  buildUpiPaymentRequest,
+  buildUpiPaymentUrl,
+  isValidUpiId,
+  type UpiApp,
+} from '../../lib/upi'
 import {
   getDebt,
   getDebtPayeeUpi,
@@ -19,8 +25,7 @@ const platform = () => {
   return null
 }
 
-const PayDebt = () => {
-  const { groupId = '', id = '' } = useParams()
+const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
   const { user } = useAuth()
   const [debt, setDebt] = useState<Debt | null>(null)
   const [payeeUpi, setPayeeUpi] = useState<string | null>(null)
@@ -61,7 +66,21 @@ const PayDebt = () => {
   }, [groupId, id, user?.email])
 
   const isPayer = Boolean(debt && user?.email && isDebtDebtor(debt, user.email))
-  const validUpi = Boolean(payeeUpi && isValidUpiId(payeeUpi))
+  const validUpi = Boolean(payeeUpi?.trim() && isValidUpiId(payeeUpi))
+  const qrPaymentLink =
+    !device &&
+    debt &&
+    payeeUpi &&
+    validUpi &&
+    Number.isFinite(debt.amount) &&
+    debt.amount > 0
+      ? buildUpiPaymentRequest(
+          payeeUpi,
+          debt.creditorName,
+          debt.amount,
+          debt.id,
+        )
+      : null
 
   const reportPaid = async () => {
     if (!debt || !isPayer || debt.status !== DEBT_STATUS.OPEN) return
@@ -206,37 +225,65 @@ const PayDebt = () => {
                                 </button>
                                 <button
                                   type="button"
-                                  className="btn-secondary"
+                                  className="btn-secondary flex items-center justify-center gap-2"
                                   onClick={() => openUpiApp('google-pay')}
                                 >
+                                  <img
+                                    src="/google-pay-mark.svg"
+                                    alt=""
+                                    className="h-10 w-16 object-contain"
+                                    aria-hidden="true"
+                                  />
                                   Google Pay
                                 </button>
+                                <button
+                                  type="button"
+                                  className="btn-secondary flex items-center justify-center gap-2"
+                                  onClick={() => openUpiApp('phonepe')}
+                                >
+                                  <img
+                                    src="/phonepe-mark.svg"
+                                    alt=""
+                                    className="h-7 w-7"
+                                    aria-hidden="true"
+                                  />
+                                  PhonePe
+                                </button>
                                 {device === 'android' ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="btn-secondary"
-                                      onClick={() => openUpiApp('phonepe')}
-                                    >
-                                      PhonePe
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="btn-secondary"
-                                      onClick={() => openUpiApp('paytm')}
-                                    >
-                                      Paytm
-                                    </button>
-                                  </>
+                                  <button
+                                    type="button"
+                                    className="btn-secondary"
+                                    onClick={() => openUpiApp('paytm')}
+                                  >
+                                    Paytm
+                                  </button>
                                 ) : null}
                               </div>
                             ) : null}
                           </>
+                        ) : qrPaymentLink ? (
+                          <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-center">
+                            <p className="mb-3 text-sm font-semibold text-high">
+                              Scan with any UPI app
+                            </p>
+                            <QRCodeSVG
+                              value={qrPaymentLink}
+                              size={220}
+                              marginSize={4}
+                              level="M"
+                              title={`Pay ${formatRupee(debt.amount)} to ${debt.creditorName}`}
+                              className="h-auto max-w-full"
+                            />
+                            <p className="mt-3 text-xs text-medium">
+                              Scan this code on your phone to fill in the
+                              payment details. Confirm the receiver and amount
+                              in your UPI app before paying.
+                            </p>
+                          </div>
                         ) : (
                           <p className="mt-3 text-sm text-medium">
-                            Open this page on your phone to launch a UPI app.
-                            You can also enter the UPI ID and amount above
-                            manually.
+                            The payment QR code could not be generated. Use the
+                            UPI ID and amount above to pay manually.
                           </p>
                         )}
                       </>
@@ -277,6 +324,11 @@ const PayDebt = () => {
       </main>
     </div>
   )
+}
+
+const PayDebt = () => {
+  const { groupId = '', id = '' } = useParams()
+  return <PayDebtContent key={`${groupId}/${id}`} groupId={groupId} id={id} />
 }
 
 export default PayDebt

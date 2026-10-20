@@ -83,7 +83,7 @@ const buildMessage = (expense, debtor, origin) => {
         : ''
       return `
         <tr>
-          <td style="padding:10px 0;color:#166534;font-size:14px;">Give ${escapeHtml(debt.creditorName)}${paymentUrl ? `<br><a href="${escapeHtml(paymentUrl)}" style="color:#15803d;font-size:13px;">Pay or report payment</a>` : ''}</td>
+          <td style="padding:10px 0;color:#166534;font-size:14px;">Give ${escapeHtml(debt.creditorName)}${paymentUrl ? `<br><a href="${escapeHtml(paymentUrl)}" style="color:#15803d;font-size:13px;">Pay or make payment done</a>` : ''}</td>
           <td align="right" style="padding:10px 0;color:#14532d;font-size:14px;font-weight:700;">${escapeHtml(rupee(debt.amount))}</td>
         </tr>`
     })
