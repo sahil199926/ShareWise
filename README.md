@@ -176,12 +176,13 @@ Resend and runs at 9:00 AM and 6:00 PM India time through Supabase Cron.
    ```text
    RESEND_API_KEY=re_...
    MAIL_FROM=reminders@your-verified-domain.com
-   APP_URL=https://your-karja-tracker.example
    REMINDER_TIME_ZONE=Asia/Kolkata
    ```
 
    `REMINDER_TIME_ZONE` is optional and defaults to `Asia/Kolkata`. The Resend
-   sender domain used by `MAIL_FROM` must be verified.
+   sender domain used by `MAIL_FROM` must be verified. Reminder payment links
+   use `https://dashboard.karja-tracker.com`, set in
+   `supabase/functions/daily-debt-reminder/reminder-message.ts`.
 
 4. In `supabase/daily-reminder-cron.sql`, replace the project URL and Supabase
    secret key placeholders, then run that file once in the SQL editor. Use a

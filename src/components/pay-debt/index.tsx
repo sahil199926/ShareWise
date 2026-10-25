@@ -65,6 +65,16 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
     }
   }, [groupId, id, user?.email])
 
+  useEffect(() => {
+    if (isLoading || !debt || debt.status !== DEBT_STATUS.OPEN) return
+    const section = window.location.hash.slice(1)
+    if (section !== 'pay' && section !== 'report-paid') return
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(section)?.scrollIntoView({ block: 'start' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [debt, isLoading])
+
   const isPayer = Boolean(debt && user?.email && isDebtDebtor(debt, user.email))
   const validUpi = Boolean(payeeUpi?.trim() && isValidUpiId(payeeUpi))
   const qrPaymentLink =
@@ -192,7 +202,10 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
                 </p>
               ) : (
                 <>
-                  <div className="mt-7 rounded-2xl border border-emerald-100 bg-white/70 p-5">
+                  <div
+                    id="pay"
+                    className="mt-7 rounded-2xl border border-emerald-100 bg-white/70 p-5"
+                  >
                     <h2 className="text-lg font-semibold text-high">Pay now</h2>
                     {validUpi ? (
                       <>
@@ -299,7 +312,10 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
                       receiver, amount and UPI ID in the app before paying.
                     </p>
                   </div>
-                  <div className="mt-6 border-t border-emerald-100 pt-6">
+                  <div
+                    id="report-paid"
+                    className="mt-6 border-t border-emerald-100 pt-6"
+                  >
                     <h2 className="text-lg font-semibold text-high">
                       Already paid?
                     </h2>
