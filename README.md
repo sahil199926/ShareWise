@@ -158,9 +158,9 @@ new checkout. Keep the Supabase secret key and Razorpay key secret server-only.
 
 ## Daily open-payment reminders
 
-Karja Tracker includes a Supabase Edge Function that emails up to two daily
-digests to each person who has at least one debt with `status = 'open'`. It uses
-Resend and runs at 9:00 AM and 6:00 PM India time through Supabase Cron.
+Karja Tracker includes a Supabase Edge Function that emails at most one daily
+digest to each person who has at least one debt with `status = 'open'`. It uses
+Resend and runs at 9:00 AM India time through Supabase Cron.
 
 1. Apply the schema and tenant migration described above.
 2. Link the local project and deploy the function:
@@ -188,8 +188,10 @@ Resend and runs at 9:00 AM and 6:00 PM India time through Supabase Cron.
    secret key placeholders, then run that file once in the SQL editor. Use a
    named secret key dedicated to this cron job when possible.
 
-   The included schedule is `30 3,12 * * *`, which is 9:00 AM and 6:00 PM in
-   India. Supabase Cron evaluates this expression in UTC.
+   The included schedule is `30 3 * * *`, which is 9:00 AM in India.
+   Supabase Cron evaluates this expression in UTC. The
+   `20261026120000_single_daily_reminder.sql` migration also changes an
+   already-installed job to this schedule.
 
 The function records each attempt in `daily_reminder_deliveries` and uses a
 Resend idempotency key, so retries do not send the same user's digest twice on

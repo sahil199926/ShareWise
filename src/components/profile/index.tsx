@@ -529,7 +529,7 @@ const Profile = () => {
               These limits apply to groups you create or control as the active
               subscription admin. A group where you are only a member uses that
               group admin’s subscription. Payment reminders are a fixed system
-              rule: no more than two combined reminders per person each day.
+              rule: no more than one combined reminder per person each day.
             </p>
           </div>
         </section>

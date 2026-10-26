@@ -5,7 +5,7 @@ export type NewGroupMember = { name: string; email: string }
 export const createGroup = async (
   name: string,
   members: NewGroupMember[],
-  memberLimit = 12,
+  memberLimit: number,
 ) => {
   const { data, error } = await supabase.rpc('create_group', {
     p_name: name,

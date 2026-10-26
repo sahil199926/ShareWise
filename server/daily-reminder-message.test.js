@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  alreadyRemindedToday,
   groupCandidates,
   REMINDER_APP_URL,
   reminderEmail,
@@ -61,7 +62,7 @@ test('reminder offers UPI only for configured receiver and closure for each debt
   assert.doesNotMatch(message.text, /Pay Priya with UPI:/)
 })
 
-test('copy is stable for retries and can rotate between slots', () => {
+test('copy is stable for retries and can change the next day', () => {
   const [group] = groupCandidates(rows)
   const first = reminderEmail(
     group,
@@ -75,13 +76,19 @@ test('copy is stable for retries and can rotate between slots', () => {
     '2026-10-23',
     1,
   )
-  const evening = reminderEmail(
+  const tomorrow = reminderEmail(
     group,
     'https://dashboard.example',
-    '2026-10-23',
-    2,
+    '2026-10-24',
+    1,
   )
 
   assert.equal(first.text, retry.text)
-  assert.notEqual(first.text, evening.text)
+  assert.notEqual(first.text, tomorrow.text)
+})
+
+test('a sent reminder in either historical slot blocks another send that day', () => {
+  assert.equal(alreadyRemindedToday([{ status: 'sent', reminder_slot: 1 }]), true)
+  assert.equal(alreadyRemindedToday([{ status: 'sent', reminder_slot: 2 }]), true)
+  assert.equal(alreadyRemindedToday([{ status: 'failed', reminder_slot: 2 }]), false)
 })

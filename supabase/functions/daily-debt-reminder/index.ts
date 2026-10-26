@@ -1,5 +1,6 @@
 import { withSupabase } from 'npm:@supabase/server@^1'
 import {
+  alreadyRemindedToday,
   groupCandidates,
   REMINDER_APP_URL,
   reminderEmail,
@@ -17,18 +18,6 @@ const dateInTimeZone = (date: Date, timeZone: string) => {
     parts.find((part) => part.type === type)?.value ?? ''
 
   return `${read('year')}-${read('month')}-${read('day')}`
-}
-
-const reminderSlotInTimeZone = (date: Date, timeZone: string) => {
-  const hour = Number(
-    new Intl.DateTimeFormat('en', {
-      timeZone,
-      hour: '2-digit',
-      hourCycle: 'h23',
-    }).format(date),
-  )
-
-  return hour < 15 ? 1 : 2
 }
 
 const sendWithResend = async (
@@ -84,7 +73,7 @@ export default {
       : `Karja Tracker <${mailFromValue}>`
     const currentTime = new Date()
     const reminderDate = dateInTimeZone(currentTime, timeZone)
-    const reminderSlot = reminderSlotInTimeZone(currentTime, timeZone)
+    const reminderSlot = 1
     const { data, error } = await ctx.supabaseAdmin.rpc(
       'daily_reminder_candidates',
     )
@@ -99,24 +88,25 @@ export default {
     let failed = 0
 
     for (const group of groups) {
-      const { data: previous, error: previousError } = await ctx.supabaseAdmin
+      const { data: deliveries, error: previousError } = await ctx.supabaseAdmin
         .from('daily_reminder_deliveries')
-        .select('status, attempt_count')
+        .select('status, attempt_count, reminder_slot')
         .eq('user_id', group.userId)
         .eq('reminder_date', reminderDate)
-        .eq('reminder_slot', reminderSlot)
-        .maybeSingle()
 
       if (previousError) {
         failed += 1
         continue
       }
 
-      if (previous?.status === 'sent') {
+      if (alreadyRemindedToday(deliveries ?? [])) {
         skipped += 1
         continue
       }
 
+      const previous = deliveries?.find(
+        (delivery) => delivery.reminder_slot === reminderSlot,
+      )
       const message = reminderEmail(
         group,
         REMINDER_APP_URL,

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/use-auth'
 import { createGroup, type NewGroupMember } from '../../services/groups.service'
+import { FREE_SUBSCRIPTION } from '../../constants/subscription-plans'
 import Logo from '../logo'
 import SubscriptionBanner from '../subscription-banner'
 
@@ -21,7 +22,9 @@ const GroupOnboarding = () => {
   const [searchParams] = useSearchParams()
   const isCreatingAnother = searchParams.get('create') === '1'
   const [name, setName] = useState('')
-  const memberLimit = user?.subscription.maxMembersPerGroup ?? 12
+  const memberLimit =
+    user?.subscription.maxMembersPerGroup ??
+    FREE_SUBSCRIPTION.maxMembersPerGroup
   const [members, setMembers] = useState<NewGroupMember[]>([blankMember()])
   const [error, setError] = useState('')
   const [isSaving, setIsSaving] = useState(false)

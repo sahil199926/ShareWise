@@ -13,6 +13,9 @@ export type Candidate = {
 
 export const REMINDER_APP_URL = 'https://dashboard.karja-tracker.com'
 
+export const alreadyRemindedToday = (deliveries: { status: string }[]) =>
+  deliveries.some((delivery) => delivery.status === 'sent')
+
 type ReminderGroup = {
   userId: string
   name: string
