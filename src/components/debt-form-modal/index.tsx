@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { Debt, DebtInput } from '../../types/debt'
 import type { MasterUserOption } from '../../types/user-option'
+import { formatRupee } from '../../lib/debt-utils'
 import Modal from '../modal'
 import SelectField from '../select-field'
+
+const MAX_DEBT_AMOUNT = 999_999.99
+const MONEY_DRAFT = /^\d*(?:\.\d{0,2})?$/
 
 type DebtFormModalProps = {
   isOpen: boolean
@@ -75,6 +79,11 @@ const DebtFormModal = ({
       return
     }
 
+    if (amount > MAX_DEBT_AMOUNT) {
+      setError(`Amount cannot exceed ${formatRupee(MAX_DEBT_AMOUNT)}.`)
+      return
+    }
+
     try {
       await onSubmit({
         debtorId: debtor.id,
@@ -144,21 +153,37 @@ const DebtFormModal = ({
           </label>
           <input
             id="amount"
-            type="number"
-            min="0.01"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
+            aria-describedby="amount-limit"
             value={form.amount}
-            onChange={(event) =>
+            onChange={(event) => {
+              const nextAmount = event.target.value
+              if (!MONEY_DRAFT.test(nextAmount)) return
+              if (
+                nextAmount !== '' &&
+                nextAmount !== '.' &&
+                Number(nextAmount) > MAX_DEBT_AMOUNT
+              ) {
+                setError(
+                  `Amount cannot exceed ${formatRupee(MAX_DEBT_AMOUNT)}.`,
+                )
+                return
+              }
+              setError('')
               setForm((current) => ({
                 ...current,
-                amount: event.target.value,
+                amount: nextAmount,
               }))
-            }
+            }}
             className="input-field"
             placeholder="0.00"
             required
             disabled={isSubmitting}
           />
+          <p id="amount-limit" className="mt-1.5 text-xs text-low">
+            Maximum {formatRupee(MAX_DEBT_AMOUNT)}
+          </p>
         </div>
 
         <div>

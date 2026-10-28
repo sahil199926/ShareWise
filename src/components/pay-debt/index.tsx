@@ -33,7 +33,7 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
   const [isRequesting, setIsRequesting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [showApps, setShowApps] = useState(false)
+  const [showApps, setShowApps] = useState(() => platform() !== null)
   const device = platform()
 
   useEffect(() => {

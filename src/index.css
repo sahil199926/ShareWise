@@ -86,14 +86,58 @@
     background: var(--kt-surface-elevated);
   }
 
-  .debt-card-receive {
-    background: color-mix(in srgb, var(--kt-money) 16%, white);
-    border-color: color-mix(in srgb, var(--kt-money) 38%, white);
+  .debt-card {
+    --debt-accent: var(--kt-money);
+    background: var(--kt-surface);
+    border: 1px solid var(--kt-divider);
+    border-top: 3px solid var(--debt-accent);
+    box-shadow: 0 12px 32px -22px rgba(20, 83, 45, 0.32);
   }
 
-  .debt-card-pay {
-    background: color-mix(in srgb, var(--kt-danger) 14%, white);
-    border-color: color-mix(in srgb, var(--kt-danger) 34%, white);
+  .debt-card.debt-card-pay {
+    --debt-accent: var(--kt-danger);
+  }
+
+  .debt-card-eyebrow,
+  .debt-card-person-label {
+    @apply text-[10px] font-semibold tracking-[0.12em] uppercase;
+    color: var(--kt-text-low);
+  }
+
+  .debt-card-flow {
+    background: color-mix(in srgb, var(--debt-accent) 5%, white);
+    border: 1px solid color-mix(in srgb, var(--debt-accent) 12%, white);
+  }
+
+  .debt-card-date-chip {
+    @apply inline-flex rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap;
+    background: color-mix(in srgb, var(--kt-text-low) 6%, white);
+    border-color: color-mix(in srgb, var(--kt-text-low) 15%, white);
+    color: var(--kt-text-medium);
+  }
+
+  .debt-card-date-chip-expense {
+    background: color-mix(in srgb, var(--debt-accent) 8%, white);
+    border-color: color-mix(in srgb, var(--debt-accent) 20%, white);
+  }
+
+  .debt-card-meta {
+    margin-bottom: 1.25rem;
+  }
+
+  .debt-card-actions {
+    border-top: 1px solid var(--kt-divider);
+  }
+
+  .debt-card-actions .btn-primary,
+  .debt-card-actions .btn-secondary,
+  .debt-card-actions .btn-ghost,
+  .debt-card-actions .btn-danger {
+    @apply px-3 py-2 text-xs;
+  }
+
+  .debt-card-actions .btn-danger {
+    margin-left: auto;
   }
 
   .btn-primary,

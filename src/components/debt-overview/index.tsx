@@ -568,10 +568,6 @@ const DebtOverview = () => {
                           currentUserEmail={user?.email}
                           isAdmin={isAdmin}
                           actionLoading={actionLoading}
-                          onEdit={(next) => {
-                            setEditingDebt(next)
-                            setIsModalOpen(true)
-                          }}
                           onDelete={setDebtToDelete}
                           onRequestClose={setDebtToRequest}
                           onMarkClosed={setDebtToClose}
