@@ -634,10 +634,14 @@ const ExpenseFormModal = ({
               <button
                 type="button"
                 onClick={() => void submit()}
-                disabled={isSubmitting || !preview?.debts.length}
+                disabled={isSubmitting || !preview}
                 className="btn-primary expense-primary-action"
               >
-                {isSubmitting ? 'Creating...' : 'Create expense & notify'}
+                {isSubmitting
+                  ? 'Creating...'
+                  : preview?.debts.length
+                    ? 'Create expense & notify'
+                    : 'Save expense'}
               </button>
             )}
           </div>

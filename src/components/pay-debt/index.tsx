@@ -4,11 +4,13 @@ import { QRCodeSVG } from 'qrcode.react'
 import Logo from '../logo'
 import { useAuth } from '../../hooks/use-auth'
 import { formatRupee } from '../../lib/debt-utils'
+import { copyTextToClipboard } from '../../lib/clipboard'
 import { isDebtDebtor } from '../../lib/debt-permissions'
 import {
   buildUpiPaymentRequest,
   buildUpiPaymentUrl,
   isValidUpiId,
+  normalizeUpiId,
   type UpiApp,
 } from '../../lib/upi'
 import {
@@ -33,7 +35,8 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
   const [isRequesting, setIsRequesting] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [showApps, setShowApps] = useState(() => platform() !== null)
+  const [showApps, setShowApps] = useState(false)
+  const [copyNotice, setCopyNotice] = useState('')
   const device = platform()
 
   useEffect(() => {
@@ -78,7 +81,6 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
   const isPayer = Boolean(debt && user?.email && isDebtDebtor(debt, user.email))
   const validUpi = Boolean(payeeUpi?.trim() && isValidUpiId(payeeUpi))
   const qrPaymentLink =
-    !device &&
     debt &&
     payeeUpi &&
     validUpi &&
@@ -91,6 +93,21 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
           debt.id,
         )
       : null
+
+  const copyPaymentDetail = async (value: string, label: string) => {
+    try {
+      const copied = await copyTextToClipboard(value)
+      setCopyNotice(
+        copied
+          ? `${label} copied. Paste it in your UPI app.`
+          : `Could not copy ${label.toLowerCase()}. Select and copy it from the payment details above.`,
+      )
+    } catch {
+      setCopyNotice(
+        `Could not copy ${label.toLowerCase()}. Select and copy it from the payment details above.`,
+      )
+    }
+  }
 
   const reportPaid = async () => {
     if (!debt || !isPayer || debt.status !== DEBT_STATUS.OPEN) return
@@ -127,7 +144,7 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
         debt.id,
       )
       setNotice(
-        'Complete the payment in your UPI app, then return here and tap “Yes, I have paid”.',
+        'If the app cannot open or declines this link, use “Copy UPI ID” or the QR code below to pay from inside your UPI app. Return here only after payment succeeds.',
       )
       window.location.href = url
     } catch (err: unknown) {
@@ -212,20 +229,85 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
                         <p className="mt-2 text-sm text-medium">
                           Send {formatRupee(debt.amount)} to {debt.creditorName}{' '}
                           at{' '}
-                          <span className="font-semibold break-all">
+                          <span className="font-semibold break-all select-all">
                             {payeeUpi}
                           </span>
                           .
                         </p>
+                        <p className="mt-3 text-sm text-medium">
+                          Open your UPI app, choose to pay a UPI ID, paste the
+                          ID above and enter {formatRupee(debt.amount)}. Verify
+                          the receiver before paying.
+                        </p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            onClick={() =>
+                              void copyPaymentDetail(
+                                normalizeUpiId(payeeUpi ?? ''),
+                                'UPI ID',
+                              )
+                            }
+                          >
+                            Copy UPI ID
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() =>
+                              void copyPaymentDetail(
+                                debt.amount.toFixed(2),
+                                'Amount',
+                              )
+                            }
+                          >
+                            Copy amount
+                          </button>
+                        </div>
+                        {copyNotice ? (
+                          <p className="mt-3 text-sm text-medium" role="status">
+                            {copyNotice}
+                          </p>
+                        ) : null}
+                        {qrPaymentLink ? (
+                          <details
+                            className="mt-5"
+                            open={device ? undefined : true}
+                          >
+                            <summary className="cursor-pointer text-sm font-semibold text-high">
+                              {device
+                                ? 'Show payment QR code'
+                                : 'Scan with any UPI app'}
+                            </summary>
+                            <div className="mt-3 flex flex-col items-center rounded-2xl bg-white p-4 text-center">
+                              <QRCodeSVG
+                                value={qrPaymentLink}
+                                size={220}
+                                marginSize={4}
+                                level="M"
+                                title={`Pay ${formatRupee(debt.amount)} to ${debt.creditorName}`}
+                                className="h-auto max-w-full"
+                              />
+                              <p className="mt-3 text-xs text-medium">
+                                {device
+                                  ? 'Take a screenshot of this QR code. Open your UPI app’s scanner and choose the image from your photos, if supported. You can also scan it using another phone.'
+                                  : 'Scan this code with your phone to fill in the payment details.'}{' '}
+                                Confirm the receiver and amount in your UPI app
+                                before paying.
+                              </p>
+                            </div>
+                          </details>
+                        ) : null}
                         {device ? (
                           <>
                             <button
                               type="button"
-                              className="btn-primary mt-4"
+                              className="btn-secondary mt-4"
                               onClick={() => setShowApps((current) => !current)}
                               aria-expanded={showApps}
                             >
-                              Choose a UPI app
+                              Try opening a UPI app
                             </button>
                             {showApps ? (
                               <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -274,31 +356,13 @@ const PayDebtContent = ({ groupId, id }: { groupId: string; id: string }) => {
                               </div>
                             ) : null}
                           </>
-                        ) : qrPaymentLink ? (
-                          <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-center">
-                            <p className="mb-3 text-sm font-semibold text-high">
-                              Scan with any UPI app
-                            </p>
-                            <QRCodeSVG
-                              value={qrPaymentLink}
-                              size={220}
-                              marginSize={4}
-                              level="M"
-                              title={`Pay ${formatRupee(debt.amount)} to ${debt.creditorName}`}
-                              className="h-auto max-w-full"
-                            />
-                            <p className="mt-3 text-xs text-medium">
-                              Scan this code on your phone to fill in the
-                              payment details. Confirm the receiver and amount
-                              in your UPI app before paying.
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="mt-3 text-sm text-medium">
-                            The payment QR code could not be generated. Use the
-                            UPI ID and amount above to pay manually.
-                          </p>
-                        )}
+                        ) : null}
+                        <p className="mt-4 text-xs text-low">
+                          Payment link declined for security reasons? This
+                          decision comes from your UPI app or bank. Use the UPI
+                          ID or QR option suggested by the app. If it still
+                          declines, contact the app’s support.
+                        </p>
                       </>
                     ) : (
                       <p className="mt-2 text-sm text-medium">

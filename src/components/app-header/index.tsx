@@ -141,7 +141,9 @@ const AppHeader = ({
                 const isActive =
                   link.to === '/leaderboard'
                     ? pathname.startsWith('/leaderboard')
-                    : pathname === link.to
+                    : link.to === '/debt-overview'
+                      ? pathname === link.to || pathname === '/expense-history'
+                      : pathname === link.to
 
                 return (
                   <Link

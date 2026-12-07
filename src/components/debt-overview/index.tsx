@@ -5,6 +5,7 @@ import AppHeader from '../app-header'
 import ConfirmModal from '../confirm-modal'
 import DayRangeFilter from '../day-range-filter'
 import DebtCard from '../debt-card'
+import DebtCleanupModal from '../debt-cleanup-modal'
 import DebtFormModal from '../debt-form-modal'
 import ExpenseFormModal from '../expense-form-modal'
 import Pagination from '../pagination'
@@ -27,6 +28,8 @@ import { mergePeople } from '../../lib/overview-stats'
 import { notifyDebtMail, notifyExpenseMail } from '../../services/mail.service'
 import {
   createDebt,
+  applyDebtCleanup,
+  previewDebtCleanup,
   createDebtShareToken,
   createExpenseDebts,
   deleteDebt,
@@ -42,6 +45,7 @@ import type { ExpenseSubmission } from '../../types/expense'
 import type { SheetSyncSubmission } from '../../types/sheet-sync'
 import type { MasterUserOption } from '../../types/user-option'
 import type { PaginationMeta } from '../../types/pagination'
+import type { DebtCleanupPreview } from '../../types/debt-cleanup'
 
 type FilterKey = 'open' | 'requested' | 'closed'
 
@@ -51,7 +55,7 @@ const FILTERS: Array<{ id: FilterKey; label: string }> = [
   { id: 'closed', label: 'Closed' },
 ]
 
-const DebtOverview = () => {
+const DebtOverviewContent = () => {
   const reduceMotion = useReducedMotion()
   const { user, activeGroup, refreshContext, logout } = useAuth()
   const navigate = useNavigate()
@@ -94,6 +98,20 @@ const DebtOverview = () => {
   const [debtToRequest, setDebtToRequest] = useState<Debt | null>(null)
   const [debtToClose, setDebtToClose] = useState<Debt | null>(null)
   const [debtToReopen, setDebtToReopen] = useState<Debt | null>(null)
+  const [cleanupSelection, setCleanupSelection] = useState<{
+    scope: string
+    debts: Debt[]
+  }>({ scope: '', debts: [] })
+  const [cleanupPreview, setCleanupPreview] = useState<{
+    scope: string
+    plan: DebtCleanupPreview
+  } | null>(null)
+  const [isPreviewingCleanup, setIsPreviewingCleanup] = useState(false)
+  const [isApplyingCleanup, setIsApplyingCleanup] = useState(false)
+  const [cleanupError, setCleanupError] = useState('')
+  const cleanupRequest = useRef(0)
+  const debtRequest = useRef(0)
+  const [loadedDebtView, setLoadedDebtView] = useState('')
   const [leaveTarget, setLeaveTarget] = useState<
     Record<string, { x: number; y: number }>
   >({})
@@ -118,18 +136,92 @@ const DebtOverview = () => {
       : filter === 'closed'
         ? DEBT_STATUS.CLOSED
         : DEBT_STATUS.OPEN
+  const cleanupScope = `${activeGroup?.id}/${personEmail}/${selectedPersonId}/${effectiveRange}/${selectedStatus}`
+  const debtView = `${cleanupScope}/${selectedPersonId}/${page}`
+  const currentDebtView = loadedDebtView === debtView && !isLoading
+  const canSelectCleanup =
+    isAdmin &&
+    selectedStatus === DEBT_STATUS.OPEN &&
+    (!personEmail || selectedPersonId !== null)
+  const selectedDebts =
+    canSelectCleanup && cleanupSelection.scope === cleanupScope
+      ? cleanupSelection.debts
+      : []
+  const selectedDebtIds = new Set(selectedDebts.map((debt) => debt.id))
+  const visibleCleanupPreview =
+    canSelectCleanup && cleanupPreview?.scope === cleanupScope
+      ? cleanupPreview.plan
+      : null
+  const cleanupBusy = isPreviewingCleanup || isApplyingCleanup
+
+  const resetCleanup = useCallback(() => {
+    cleanupRequest.current += 1
+    setCleanupSelection({ scope: '', debts: [] })
+    setCleanupPreview(null)
+    setCleanupError('')
+    setIsPreviewingCleanup(false)
+  }, [])
+
+  const toggleCleanupDebt = (debt: Debt) => {
+    if (!canSelectCleanup || !currentDebtView || cleanupBusy || actionLoading)
+      return
+    setCleanupError('')
+    setCleanupSelection((current) => {
+      const existing = current.scope === cleanupScope ? current.debts : []
+      return {
+        scope: cleanupScope,
+        debts: existing.some((item) => item.id === debt.id)
+          ? existing.filter((item) => item.id !== debt.id)
+          : existing.length < 100
+            ? [...existing, debt]
+            : existing,
+      }
+    })
+  }
+
+  const handlePreviewCleanup = async () => {
+    if (!isAdmin || !activeGroup || selectedDebts.length < 2 || cleanupBusy)
+      return
+    setIsPreviewingCleanup(true)
+    setCleanupError('')
+    const request = ++cleanupRequest.current
+    try {
+      const plan = await previewDebtCleanup(
+        activeGroup.id,
+        selectedDebts.map((debt) => debt.id),
+      )
+      if (request === cleanupRequest.current)
+        setCleanupPreview({ scope: cleanupScope, plan })
+    } catch (err) {
+      if (request === cleanupRequest.current)
+        setCleanupError(
+          err instanceof Error ? err.message : 'Could not preview debt cleanup',
+        )
+    } finally {
+      if (request === cleanupRequest.current) setIsPreviewingCleanup(false)
+    }
+  }
 
   const loadDebts = useCallback(async () => {
     if (!activeGroup) return
-    const result = await listDebtPage(activeGroup.id, {
-      page,
-      pageSize: DEBT_PAGE_SIZE,
-      status: selectedStatus,
-      personId: personEmail ? selectedPersonId : null,
-      days: effectiveRange,
-    })
-    setDebts(result.debts)
-    setPagination(result.pagination)
+    const request = ++debtRequest.current
+    setIsLoading(true)
+    try {
+      const result = await listDebtPage(activeGroup.id, {
+        page,
+        pageSize: DEBT_PAGE_SIZE,
+        status: selectedStatus,
+        personId: personEmail ? selectedPersonId : null,
+        days: effectiveRange,
+      })
+      if (request === debtRequest.current) {
+        setDebts(result.debts)
+        setPagination(result.pagination)
+        setLoadedDebtView(debtView)
+      }
+    } finally {
+      if (request === debtRequest.current) setIsLoading(false)
+    }
   }, [
     activeGroup,
     effectiveRange,
@@ -137,15 +229,16 @@ const DebtOverview = () => {
     personEmail,
     selectedPersonId,
     selectedStatus,
+    debtView,
   ])
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => setPersonEmail(requestedPerson || signedInEmail),
-      0,
-    )
+    const timer = window.setTimeout(() => {
+      resetCleanup()
+      setPersonEmail(requestedPerson || signedInEmail)
+    }, 0)
     return () => window.clearTimeout(timer)
-  }, [requestedPerson, signedInEmail])
+  }, [requestedPerson, signedInEmail, resetCleanup])
 
   useEffect(() => {
     if (!user?.email || !activeGroup) return
@@ -166,9 +259,7 @@ const DebtOverview = () => {
           })
       : Promise.resolve()
 
-    loadPeople.finally(() => {
-      if (!cancelled) setIsLoading(false)
-    })
+    void loadPeople
 
     return () => {
       cancelled = true
@@ -176,20 +267,68 @@ const DebtOverview = () => {
   }, [activeGroup, isAdmin, user?.email])
 
   useEffect(() => {
+    let cancelled = false
     const timer = window.setTimeout(() => {
       void loadDebts()
-        .then(() => setError(''))
-        .catch((err) =>
-          setError(err instanceof Error ? err.message : 'Failed to load debts'),
-        )
-        .finally(() => setIsLoading(false))
+        .then(() => {
+          if (!cancelled) setError('')
+        })
+        .catch((err) => {
+          if (!cancelled)
+            setError(
+              err instanceof Error ? err.message : 'Failed to load debts',
+            )
+        })
     }, 0)
-    return () => window.clearTimeout(timer)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
   }, [loadDebts])
 
   const handleLogout = () => {
     logout()
     navigate('/login', { replace: true })
+  }
+
+  const handleApplyCleanup = async () => {
+    if (!isAdmin || !activeGroup || !visibleCleanupPreview || isApplyingCleanup)
+      return
+    setIsApplyingCleanup(true)
+    setCleanupError('')
+    setError('')
+    setSuccess('')
+    try {
+      const result = await applyDebtCleanup(
+        activeGroup.id,
+        visibleCleanupPreview,
+      )
+      // Clear the accepted plan before refreshing: a refresh failure must never
+      // leave a successful financial operation available for a second submission.
+      setCleanupPreview(null)
+      setCleanupSelection({ scope: '', debts: [] })
+      setDebts([])
+      setSuccess(
+        result.createdCount
+          ? `${result.removedCount} original debts replaced with ${result.createdCount} open ${result.createdCount === 1 ? 'debt' : 'debts'}. Everyone’s net balance is unchanged.`
+          : `${result.removedCount} debts cancelled. No replacement debts were needed. Everyone’s net balance is unchanged.`,
+      )
+      if (page !== 1) setPage(1)
+      try {
+        if (page === 1) await loadDebts()
+        await refreshContext()
+      } catch (err) {
+        setError(
+          `Cleanup was saved, but the view could not refresh. ${err instanceof Error ? err.message : 'Please reload this page.'}`,
+        )
+      }
+    } catch (err) {
+      setCleanupError(
+        err instanceof Error ? err.message : 'Could not replace debts',
+      )
+    } finally {
+      setIsApplyingCleanup(false)
+    }
   }
 
   const aimCardAtTab = (debtId: string, tab: FilterKey) => {
@@ -269,12 +408,18 @@ const DebtOverview = () => {
 
     try {
       const created = await createExpenseDebts(activeGroup.id, input)
-      const mail = await notifyExpenseMail(input, created)
-      setSuccess(
-        mail.sent
-          ? `Expense created. ${created.length} ${created.length === 1 ? 'debt' : 'debts'} added and ${mail.count} ${mail.count === 1 ? 'person was' : 'people were'} emailed.`
-          : `Expense created. ${created.length} ${created.length === 1 ? 'debt was' : 'debts were'} added. ${mail.message}`,
-      )
+      if (created.length === 0) {
+        setSuccess(
+          'Expense saved to history. Everyone paid their own share, so no debts were needed.',
+        )
+      } else {
+        const mail = await notifyExpenseMail(input, created)
+        setSuccess(
+          mail.sent
+            ? `Expense created. ${created.length} ${created.length === 1 ? 'debt' : 'debts'} added and ${mail.count} ${mail.count === 1 ? 'person was' : 'people were'} emailed.`
+            : `Expense created. ${created.length} ${created.length === 1 ? 'debt was' : 'debts were'} added. ${mail.message}`,
+        )
+      }
       await loadDebts()
       await refreshContext()
       setIsExpenseModalOpen(false)
@@ -331,7 +476,7 @@ const DebtOverview = () => {
       person.email.trim().toLowerCase() === personEmail.trim().toLowerCase(),
   )
 
-  const pagedDebts = debts
+  const pagedDebts = loadedDebtView === debtView ? debts : []
   const debtCreationBlocked = activeGroup?.canCreateDebt === false
 
   return (
@@ -340,7 +485,7 @@ const DebtOverview = () => {
         title="Debts"
         subtitle={
           isAdmin
-            ? 'Filter by person, then add, edit, or close a karja.'
+            ? 'Filter by person, then add, simplify, or close a karja.'
             : 'Ask to close what you will give. Close what you will get.'
         }
         onLogout={handleLogout}
@@ -349,46 +494,54 @@ const DebtOverview = () => {
             value={effectiveRange}
             maxDays={historyDayLimit}
             onChange={(next) => {
+              resetCleanup()
               setRange(next)
               setPage(1)
             }}
           />
         }
         actions={
-          isAdmin && !debtCreationBlocked ? (
-            <div className="flex flex-col gap-2 min-[420px]:flex-row">
-              {activeGroup?.sheetSyncEnabled ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/expense-history" className="btn-secondary">
+              Expense history
+            </Link>
+            {isAdmin && !debtCreationBlocked ? (
+              <div className="flex flex-wrap gap-2">
+                {activeGroup?.sheetSyncEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsSheetSyncOpen(true)}
+                    className="btn-secondary"
+                  >
+                    Sync with sheet
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => setIsSheetSyncOpen(true)}
+                  onClick={() => {
+                    setEditingDebt(undefined)
+                    setIsModalOpen(true)
+                  }}
                   className="btn-secondary"
                 >
-                  Sync with sheet
+                  Add debt
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingDebt(undefined)
-                  setIsModalOpen(true)
-                }}
-                className="btn-secondary"
-              >
-                Add debt
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsExpenseModalOpen(true)}
-                className="btn-primary"
-              >
-                Add expense
-              </button>
-            </div>
-          ) : null
+                <button
+                  type="button"
+                  onClick={() => setIsExpenseModalOpen(true)}
+                  className="btn-primary"
+                >
+                  Add expense
+                </button>
+              </div>
+            ) : null}
+          </div>
         }
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <main
+        className={`mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 ${selectedDebts.length ? 'pb-32!' : ''}`}
+      >
         {debtCreationBlocked ? (
           <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <strong className="font-semibold">New debts are paused.</strong>{' '}
@@ -423,6 +576,7 @@ const DebtOverview = () => {
                 className="mt-0 w-full sm:w-48"
                 value={selectedPerson?.email ?? ''}
                 onChange={(email) => {
+                  resetCleanup()
                   setPersonEmail(email)
                   setPage(1)
                 }}
@@ -485,6 +639,7 @@ const DebtOverview = () => {
                     }}
                     type="button"
                     onClick={() => {
+                      resetCleanup()
                       setFilter(item.id)
                       setPage(1)
                     }}
@@ -516,7 +671,7 @@ const DebtOverview = () => {
             </div>
           ) : null}
 
-          {isLoading ? (
+          {isLoading || (loadedDebtView !== debtView && !error) ? (
             <DebtGridSkeleton />
           ) : (
             <>
@@ -544,7 +699,7 @@ const DebtOverview = () => {
                         ref={(node) => {
                           if (node) cardRefs.current[debt.id] = node
                         }}
-                        className="h-full min-w-0"
+                        className="flex h-full min-w-0 flex-col rounded-3xl"
                         style={{ zIndex: offset ? 30 : 1 }}
                         initial={false}
                         exit={
@@ -564,10 +719,25 @@ const DebtOverview = () => {
                       >
                         <DebtCard
                           debt={debt}
+                          isSelected={selectedDebtIds.has(debt.id)}
+                          onToggleSelection={
+                            canSelectCleanup ? toggleCleanupDebt : undefined
+                          }
+                          selectionDisabled={
+                            !currentDebtView ||
+                            cleanupBusy ||
+                            actionLoading ||
+                            (!selectedDebtIds.has(debt.id) &&
+                              selectedDebts.length >= 100)
+                          }
                           faces={faces}
                           currentUserEmail={user?.email}
                           isAdmin={isAdmin}
-                          actionLoading={actionLoading}
+                          actionLoading={
+                            actionLoading ||
+                            cleanupBusy ||
+                            selectedDebts.length > 0
+                          }
                           onDelete={setDebtToDelete}
                           onRequestClose={setDebtToRequest}
                           onMarkClosed={setDebtToClose}
@@ -594,6 +764,81 @@ const DebtOverview = () => {
           ) : null}
         </section>
       </main>
+
+      <AnimatePresence>
+        {canSelectCleanup && selectedDebts.length > 0 ? (
+          <motion.div
+            key="cleanup-actions"
+            className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2 sm:left-6"
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18 }}
+          >
+            {cleanupError && !visibleCleanupPreview ? (
+              <p className="alert-error max-w-sm shadow-lg" role="alert">
+                {cleanupError}
+              </p>
+            ) : null}
+            <div className="flex items-center gap-2 rounded-full border border-emerald-100 bg-white/95 p-2 shadow-xl backdrop-blur-xl">
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={
+                  selectedDebts.length < 2 || cleanupBusy || actionLoading
+                }
+                onClick={() => void handlePreviewCleanup()}
+                title={
+                  selectedDebts.length < 2
+                    ? 'Select at least two open debts'
+                    : 'Review suggested payments'
+                }
+              >
+                {isPreviewingCleanup
+                  ? 'Preparing…'
+                  : `Clean up (${selectedDebts.length})`}
+              </button>
+              <button
+                type="button"
+                className="btn-ghost flex h-10 w-10 items-center justify-center rounded-full p-0"
+                aria-label="Clear debt selection"
+                disabled={cleanupBusy}
+                onClick={resetCleanup}
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  className="h-4 w-4"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="m5 5 10 10M15 5 5 15"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {visibleCleanupPreview ? (
+        <DebtCleanupModal
+          key={visibleCleanupPreview.token}
+          preview={visibleCleanupPreview}
+          isApplying={isApplyingCleanup}
+          error={cleanupError}
+          onClose={() => {
+            if (!isApplyingCleanup) {
+              setCleanupPreview(null)
+              setCleanupError('')
+            }
+          }}
+          onApply={() => void handleApplyCleanup()}
+        />
+      ) : null}
 
       <ConfirmModal
         isOpen={Boolean(debtToRequest)}
@@ -792,6 +1037,11 @@ const DebtOverview = () => {
       ) : null}
     </div>
   )
+}
+
+const DebtOverview = () => {
+  const { activeGroup, user } = useAuth()
+  return <DebtOverviewContent key={`${activeGroup?.id}/${user?.id}`} />
 }
 
 export default DebtOverview

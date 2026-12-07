@@ -4,6 +4,7 @@ import AppHeader from '../app-header'
 import DebtCard from '../debt-card'
 import OverviewCharts from '../overview-charts'
 import SelectField from '../select-field'
+import SettleDebtsModal from '../settle-debts-modal'
 import {
   ChartCardSkeleton,
   DebtGridSkeleton,
@@ -12,6 +13,7 @@ import {
 import { useAuth } from '../../hooks/use-auth'
 import { usePeopleFaces } from '../../hooks/use-people-faces'
 import { isSuperAdmin } from '../../lib/auth-utils'
+import { isDebtDebtor } from '../../lib/debt-permissions'
 import {
   debtInvolvesEmail,
   formatRupee,
@@ -42,6 +44,7 @@ const Dashboard = () => {
   const [subjectEmail, setSubjectEmail] = useState(user?.email ?? '')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
+  const [isSettling, setIsSettling] = useState(false)
   const faces = usePeopleFaces(
     debts.flatMap((debt) => [debt.debtorEmail, debt.creditorEmail]),
   )
@@ -121,6 +124,12 @@ const Dashboard = () => {
   const mine = useMemo(() => debtsForPerson(debts, email), [debts, email])
   const youOwe = email ? sumOpenAmount(debts, email, 'debtor') : 0
   const youGet = email ? sumOpenAmount(debts, email, 'creditor') : 0
+  const payableDebts = mine.filter(
+    (debt) =>
+      debt.status === DEBT_STATUS.OPEN &&
+      isDebtDebtor(debt, email) &&
+      debt.amount > 0,
+  )
   const net = youGet - youOwe
   const waitingCount = mine.filter(
     (debt) => debt.status === DEBT_STATUS.CLOSE_REQUESTED,
@@ -170,7 +179,10 @@ const Dashboard = () => {
                 ariaLabel="View overview as"
                 className="mt-0 w-full sm:w-56"
                 value={email}
-                onChange={setSubjectEmail}
+                onChange={(nextEmail) => {
+                  setSubjectEmail(nextEmail)
+                  setIsSettling(false)
+                }}
                 options={people.map((person) => ({
                   value: person.email,
                   label: person.name,
@@ -191,9 +203,31 @@ const Dashboard = () => {
             <>
               <div className="glass-card p-5">
                 <p className="section-label">{who} will give</p>
-                <p className="mt-2 text-3xl font-bold text-high">
-                  {formatRupee(youOwe)}
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-3xl font-bold text-high">
+                    {formatRupee(youOwe)}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-primary shrink-0 text-sm"
+                    disabled={payableDebts.length === 0}
+                    title={
+                      payableDebts.length === 0
+                        ? 'No open payments to settle'
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (payableDebts.length === 1) {
+                        const debt = payableDebts[0]
+                        navigate(`/pay-debt/${debt.groupId}/${debt.id}#pay`)
+                      } else {
+                        setIsSettling(true)
+                      }
+                    }}
+                  >
+                    Settle
+                  </button>
+                </div>
               </div>
               <div className="glass-card p-5">
                 <p className="section-label">{who} will get</p>
@@ -287,6 +321,13 @@ const Dashboard = () => {
           )}
         </section>
       </main>
+      <SettleDebtsModal
+        isOpen={isSettling}
+        debts={payableDebts}
+        subjectName={name}
+        isSelf={isSelf}
+        onClose={() => setIsSettling(false)}
+      />
     </div>
   )
 }

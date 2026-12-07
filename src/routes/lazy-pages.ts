@@ -2,6 +2,9 @@ import { lazy } from 'react'
 
 export const LoginPage = lazy(() => import('../components/login'))
 export const DashboardPage = lazy(() => import('../components/dashboard'))
+export const ExpenseHistoryPage = lazy(
+  () => import('../components/expense-history'),
+)
 export const DebtOverviewPage = lazy(
   () => import('../components/debt-overview'),
 )

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { mapDebtRow } from '../lib/debt-utils'
+import { expenseHistoryError } from './expenses.service'
 import type { PaginationMeta } from '../types/pagination'
 import {
   DEBT_STATUS,
@@ -8,6 +9,7 @@ import {
   type DebtRow,
 } from '../types/debt'
 import type { ExpenseSubmission } from '../types/expense'
+import type { DebtCleanupPreview } from '../types/debt-cleanup'
 
 type DebtPage = { debts: Debt[]; pagination: PaginationMeta }
 type DebtFilters = {
@@ -109,17 +111,21 @@ export const createExpenseDebts = async (
   groupId: string,
   input: ExpenseSubmission,
 ) => {
-  if (!input.debts.length) return []
-  const { data, error } = await supabase.rpc('create_group_expense_debts', {
+  const { data, error } = await supabase.rpc('create_group_expense', {
     p_group_id: groupId,
     p_note: input.note.trim(),
     p_expense_date: input.expenseDate,
-    p_debts: input.debts,
+    p_total_amount: input.totalAmount,
+    p_split_method: input.splitMethod,
+    p_participants: Object.entries(input.paidAmounts).map(
+      ([personId, paidAmount]) => ({
+        personId,
+        paidAmount,
+        shareAmount: input.owedAmounts[personId],
+      }),
+    ),
   })
-  if (error || !data)
-    throw new Error(
-      explain(error?.message, 'Failed to create all expense debts'),
-    )
+  if (error || !data) throw new Error(expenseHistoryError(error?.message))
   return Promise.all((data as string[]).map((id) => readSavedDebt(groupId, id)))
 }
 
@@ -172,6 +178,50 @@ export const deleteDebt = async (groupId: string, id: string) => {
     p_id: id,
   })
   if (error) throw new Error(explain(error.message, 'Failed to delete debt'))
+}
+
+const cleanupError = (message: string | undefined, fallback: string) =>
+  message?.includes('schema cache') ||
+  message?.includes('Could not find the function')
+    ? 'Debt cleanup is not installed yet. Apply the admin debt cleanup database migration first.'
+    : message || fallback
+
+export const previewDebtCleanup = async (
+  groupId: string,
+  ids: string[],
+): Promise<DebtCleanupPreview> => {
+  const { data, error } = await supabase.rpc('preview_group_debt_cleanup', {
+    p_group_id: groupId,
+    p_ids: ids,
+  })
+  if (error || !data)
+    throw new Error(
+      cleanupError(error?.message, 'Could not preview debt cleanup'),
+    )
+  const result = data as Omit<DebtCleanupPreview, 'sources'> & {
+    sources: DebtRow[]
+  }
+  return { ...result, sources: result.sources.map(mapDebtRow) }
+}
+
+export const applyDebtCleanup = async (
+  groupId: string,
+  preview: DebtCleanupPreview,
+) => {
+  const { data, error } = await supabase.rpc('apply_group_debt_cleanup', {
+    p_group_id: groupId,
+    p_ids: preview.sources.map((debt) => debt.id),
+    p_token: preview.token,
+  })
+  if (error || !data)
+    throw new Error(
+      cleanupError(error?.message, 'Could not apply debt cleanup'),
+    )
+  return data as {
+    cleanupId: string
+    removedCount: number
+    createdCount: number
+  }
 }
 
 export const createDebtShareToken = async (

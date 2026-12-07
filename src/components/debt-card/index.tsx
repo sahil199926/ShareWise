@@ -19,6 +19,9 @@ type DebtCardProps = {
   currentUserEmail?: string
   isAdmin?: boolean
   actionLoading?: boolean
+  isSelected?: boolean
+  selectionDisabled?: boolean
+  onToggleSelection?: (debt: Debt) => void
   onDelete?: (debt: Debt) => void
   onRequestClose?: (debt: Debt) => void
   onMarkClosed?: (debt: Debt) => void
@@ -31,6 +34,9 @@ const DebtCard = ({
   currentUserEmail,
   isAdmin = false,
   actionLoading = false,
+  isSelected = false,
+  selectionDisabled = false,
+  onToggleSelection,
   onDelete,
   onRequestClose,
   onMarkClosed,
@@ -87,8 +93,18 @@ const DebtCard = ({
 
   return (
     <article
-      className={`debt-card glass-card flex h-full min-w-0 flex-col overflow-hidden ${toneClass}`}
+      className={`debt-card glass-card relative isolate flex h-full min-w-0 flex-col overflow-hidden ${toneClass} ${isSelected ? 'ring-2 ring-emerald-500 ring-offset-2' : ''}`}
     >
+      {onToggleSelection ? (
+        <button
+          type="button"
+          className="absolute inset-0 z-10 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-emerald-700 disabled:cursor-default"
+          aria-label={`Select debt: ${debt.debtorName} pays ${formatRupee(debt.amount)} to ${debt.creditorName}`}
+          aria-pressed={isSelected}
+          disabled={selectionDisabled}
+          onClick={() => onToggleSelection(debt)}
+        />
+      ) : null}
       <div className="flex items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
         <div className="min-w-0">
           <p className="debt-card-eyebrow">
@@ -100,7 +116,27 @@ const DebtCard = ({
             {formatRupee(debt.amount)}
           </p>
         </div>
-        <DebtStatusBadge status={debt.status} />
+        <div className="flex shrink-0 items-center gap-2">
+          <DebtStatusBadge status={debt.status} />
+          {onToggleSelection ? (
+            <span
+              aria-hidden="true"
+              className={`flex h-5 w-5 items-center justify-center rounded-full border ${isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-emerald-200 bg-white/80'}`}
+            >
+              {isSelected ? (
+                <svg viewBox="0 0 20 20" fill="none" className="h-3.5 w-3.5">
+                  <path
+                    d="m4 10 4 4 8-8"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ) : null}
+            </span>
+          ) : null}
+        </div>
       </div>
 
       <div className="debt-card-flow mx-5 mt-5 grid min-w-0 grid-cols-[minmax(0,1fr)_1.25rem_minmax(0,1fr)] items-start gap-2 rounded-2xl px-3 py-3 sm:mx-6 sm:gap-3 sm:px-4">
@@ -184,7 +220,7 @@ const DebtCard = ({
       canCreditorClose ||
       canPutBack ||
       isAdmin ? (
-        <div className="debt-card-actions mx-5 mt-auto flex flex-wrap items-center gap-2 py-4 sm:mx-6">
+        <div className="debt-card-actions relative z-20 mx-5 mt-auto flex flex-wrap items-center gap-2 py-4 sm:mx-6">
           {canPay ? (
             <Link
               to={`/pay-debt/${debt.groupId}/${debt.id}#pay`}

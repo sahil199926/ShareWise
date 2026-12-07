@@ -5,6 +5,7 @@ import LazyRoute from './lazy-route'
 import {
   ConfirmPaymentPage,
   DashboardPage,
+  ExpenseHistoryPage,
   DebtOverviewPage,
   GroupOnboardingPage,
   LoginPage,
@@ -18,6 +19,16 @@ import {
 } from './lazy-pages'
 
 export const routes: RouteObject[] = [
+  {
+    path: '/expense-history',
+    element: (
+      <ProtectedRoute>
+        <LazyRoute>
+          <ExpenseHistoryPage />
+        </LazyRoute>
+      </ProtectedRoute>
+    ),
+  },
   {
     path: '/',
     element: <Navigate to="/dashboard" replace />,

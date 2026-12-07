@@ -156,6 +156,47 @@ Razorpay requires a finite `total_count`; this integration creates 120 monthly
 or 10 yearly cycles (10 years). Subscription completion after that time needs a
 new checkout. Keep the Supabase secret key and Razorpay key secret server-only.
 
+## Admin debt cleanup
+
+Apply `supabase/migrations/20261207190000_admin_debt_cleanup.sql` before
+deploying the updated debt screen. If cleanup was already installed, also apply
+`supabase/migrations/20261207210000_debt_cleanup_firebase_permissions.sql`
+to repair its function grants. Firebase sessions use the database's `anon`
+role; both cleanup RPCs still require a verified Google identity and active
+owner/admin membership. The internal planner and direct debt writes stay
+private. Group owners and admins can click anywhere in an open debt card's
+content to toggle its selection. Selecting debts reveals a floating **Clean up**
+button at the bottom left; choosing it opens the results preview. Card action
+buttons retain their own behavior. Admins can select 2–100 open debts, including
+selections across pages.
+The person dropdown limits the selectable debts; choose **Everyone** to include
+all sides of a payment cycle. Changing person, date range, status, or group
+clears the selection. Waiting and closed debts are excluded.
+
+The server calculates balances in integer paise, cancels amounts owed back,
+and suggests direct payments between the remaining payers and receivers.
+It prefers equal opposing balances before matching larger balances; this is
+a deterministic simplification, not a guarantee of the global minimum number
+of payments. A replacement is offered only when it does not increase the
+number of debts and reduces the count or total money sent.
+
+Nothing changes until the admin reviews the preview, ticks the confirmation,
+and accepts. The database locks the originals, rejects stale previews,
+creates replacement open debts, deletes only the selected originals, and
+records their complete details in one audit event, all in one transaction.
+A fully balanced selection produces no replacement debts. Every person's net
+balance is preserved and no money is transferred. Replacement debts share a
+cleanup batch ID and note; cleanup does not consume new spending capacity.
+Normal membership and subscription access checks still apply.
+
+The integration tests run the actual cleanup migration in an isolated
+PostgreSQL runtime, with no production credentials:
+
+```bash
+npm install --prefix /tmp/karja-cleanup-tests --no-audit --no-fund @electric-sql/pglite@0.6.2
+PGLITE_MODULE=/tmp/karja-cleanup-tests/node_modules/@electric-sql/pglite/dist/index.js node --test supabase/tests/admin-debt-cleanup.mjs
+```
+
 ## Daily open-payment reminders
 
 Karja Tracker includes a Supabase Edge Function that emails at most one daily
@@ -196,6 +237,27 @@ Resend and runs at 9:00 AM India time through Supabase Cron.
 The function records each attempt in `daily_reminder_deliveries` and uses a
 Resend idempotency key, so retries do not send the same user's digest twice on
 the same day. Debts in `close_requested` or `closed` are intentionally excluded.
+
+## Expense history
+
+The **Expense history** action on the Debts page opens a searchable, paginated
+history for group members. New shared expenses retain the bill total, description,
+date, split method, every participant’s payment and share, and the original
+settlement transfers. These records survive debt closure, editing, deletion, and
+cleanup. Group subscription access and history limits still apply.
+
+Apply `supabase/migrations/20261207200000_expense_history.sql` before deploying
+the updated expense form. It creates the secured history table and RPCs and
+backfills available older expense batches, including originals retained in debt
+cleanup audit events. Older data only contains transfers; missing bill totals and
+individual payments/shares cannot be recovered. Imports and older app versions
+continue to retain their available transfer breakdowns.
+
+The migration can be tested without a live database using PGlite:
+
+```bash
+PGLITE_MODULE=/path/to/@electric-sql/pglite/dist/index.js node --test supabase/tests/expense-history.mjs
+```
 
 ## Google Sheet debt import
 

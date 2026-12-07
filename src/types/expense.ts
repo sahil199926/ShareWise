@@ -43,3 +43,33 @@ export type ExpenseSubmission = ExpenseCalculation & {
   expenseDate: string
   splitMethod: ExpenseSplitMethod
 }
+
+export type ExpenseHistoryPerson = {
+  personId: string
+  name: string
+  email: string
+  paidAmount: number
+  shareAmount: number
+}
+
+export type ExpenseHistoryTransfer = {
+  id: string
+  debtorId: string
+  debtorName: string
+  creditorId: string
+  creditorName: string
+  amount: number
+}
+
+export type ExpenseHistoryEntry = {
+  id: string
+  note: string
+  expenseDate: string | null
+  totalAmount: number | null
+  splitMethod: ExpenseSplitMethod | null
+  participants: ExpenseHistoryPerson[]
+  transfers: ExpenseHistoryTransfer[]
+  createdByName: string
+  createdAt: string
+  source: 'expense' | 'legacy'
+}
